@@ -15,3 +15,6 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store*
 kaggle_eval/*.zip
+
+# Claude debug notes, never committed
+docs/debug/
