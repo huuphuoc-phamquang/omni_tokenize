@@ -1,5 +1,5 @@
 # results and run artifacts stay on the server
-results*
+/results*/
 dump/
 logs/
 *.log
