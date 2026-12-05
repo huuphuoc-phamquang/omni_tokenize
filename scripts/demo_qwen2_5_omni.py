@@ -2,6 +2,7 @@ import soundfile as sf
 from transformers import Qwen2_5OmniProcessor
 from qwen_omni_utils import process_mm_info
 from omni_tokenize import use_paper_video_resolution
+from omni_tokenize.compression import build_compressor
 import sys
 import argparse
 
@@ -36,9 +37,8 @@ model = Qwen2_5OmniForConditionalGeneration.from_pretrained(
     attn_implementation="flash_attention_2",
 )
 
-model.omnizip_config = None
 if args.omnizip:
-    model.thinker.omnizip_config = omnizip_config
+    model.thinker.token_compressor = build_compressor({"wrapper": "omnizip", **omnizip_config})
 processor = Qwen2_5OmniProcessor.from_pretrained(model_path)
 
 conversation = [

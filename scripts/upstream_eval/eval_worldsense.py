@@ -33,6 +33,7 @@ else:
 
 from qwen_omni_utils import process_mm_info
 from omni_tokenize import use_paper_video_resolution
+from omni_tokenize.compression import build_compressor
 
 use_paper_video_resolution()
 
@@ -74,10 +75,10 @@ omnizip_config = {
     "contextual_ratio": OMNIZIP_CONTEXTUAL_RATIO,
 }
 
-if WAPPER_METHOD == 'omnizip':  
-    model.thinker.omnizip_config = omnizip_config
+if WAPPER_METHOD == 'omnizip':
+    model.thinker.token_compressor = build_compressor({"wrapper": "omnizip", **omnizip_config})
 else:
-    model.thinker.omnizip_config = None
+    model.thinker.token_compressor = None
 
 
 processor = Qwen2_5OmniProcessor.from_pretrained(MODEL_PATH)

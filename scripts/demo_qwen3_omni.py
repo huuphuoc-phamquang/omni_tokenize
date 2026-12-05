@@ -4,6 +4,7 @@ import torch
 from transformers import Qwen3OmniMoeProcessor, TextStreamer
 from qwen_omni_utils import process_mm_info
 from omni_tokenize import use_paper_video_resolution
+from omni_tokenize.compression import build_compressor
 
 
 parser = argparse.ArgumentParser(description="Qwen3-Omni Demo Parameters")
@@ -40,7 +41,7 @@ model = Qwen3OmniMoeForConditionalGeneration.from_pretrained(
 )
 
 if args.omnizip:
-    model.thinker.omnizip_config = omnizip_config
+    model.thinker.token_compressor = build_compressor({"wrapper": "omnizip", **omnizip_config})
 
 processor = Qwen3OmniMoeProcessor.from_pretrained(args.model_path)
 

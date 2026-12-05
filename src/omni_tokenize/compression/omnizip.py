@@ -1,26 +1,10 @@
-import os
-import re
+import inspect
 import torch
 from typing import Dict, List, Tuple, Optional
 
 from .av_aligner import AV_Aligner
-
-# Redundancy analysis: (dump_dir, method, qid, video), set per sample by omni_tokenize.eval.runner ("dump_dir" in config)
-DUMP = None
-
-
-def _dump(video_feature, video_mask, P):
-    d, method, q, video = DUMP
-    safe = lambda s: re.sub(r"[^\w.-]", "_", str(s))
-    os.makedirs(os.path.join(d, method), exist_ok=True)
-    torch.save({"mask": video_mask.cpu(), "P": P, "video": video}, os.path.join(d, method, f"{safe(q)}.pt"))
-    # Input video tokens are the same for every method, so they are saved once per video
-    fp = os.path.join(d, "feat", f"{safe(video)}.pt")
-    if not os.path.exists(fp):
-        os.makedirs(os.path.dirname(fp), exist_ok=True)
-        tmp = f"{fp}.{os.getpid()}.tmp"  # methods run in parallel on other GPUs; replace is atomic
-        torch.save(video_feature.detach().cpu(), tmp)
-        os.replace(tmp, fp)
+from .base import SampleState, TokenBatch
+from .video_selectors import SELECTORS, omnizip_istm
 
 def omnizip_audio_attn(
     audio_feature: torch.Tensor,
@@ -108,305 +92,197 @@ def get_av_aligner(
     return _AV_ALIGNERS[key]
 
 
-def omnizip_av_align(
-    video_feature: torch.Tensor,
-    audio_feature: torch.Tensor,
-    num_tokens_per_frame: int,
-    merging_ratio: float,
-    aligner: AV_Aligner,
-):
-    num_frames = video_feature.shape[0] // num_tokens_per_frame
-    mask = torch.zeros(video_feature.shape[0], dtype=torch.bool, device=video_feature.device)
-    num_keep = int(num_tokens_per_frame * (1.0 - merging_ratio))
+class OmniZip:
+    """OmniZip (arXiv 2511.14582): keep salient audio tokens (+ anchors that absorb similar dropped ones), give
+    each 2 s window a video drop ratio from how much of its audio survived, then pick video tokens per window
+    with a pluggable selector ("video_compressor" in the method config; see video_selectors.SELECTORS).
 
-    if num_frames == 0 or num_keep >= num_tokens_per_frame:
-        mask[: num_frames * num_tokens_per_frame] = True
-        return mask
+    rho_audio / rho_video: share of audio / video tokens to drop. aligner_layer: decoder layer whose frozen
+    q/k the AV_Aligner borrows. **selector_params: extra config keys of the chosen selector.
+    """
 
-    frames = video_feature[: num_frames * num_tokens_per_frame].reshape(num_frames, num_tokens_per_frame, -1)
-    aud = audio_feature.to(frames.dtype).unsqueeze(0).expand(num_frames, -1, -1)
+    def __init__(self, rho_audio=0.3, rho_video=0.6, g=3, contextual_ratio=0.05, aligner_layer=0,
+                 video_compressor="av_aligner", **selector_params):
+        self.rho_audio, self.rho_video, self.g, self.contextual_ratio = rho_audio, rho_video, g, contextual_ratio
+        self.aligner_layer = aligner_layer
+        if video_compressor not in SELECTORS:
+            raise ValueError(f"unknown video_compressor {video_compressor!r}; known: {sorted(SELECTORS)}")
+        self.select = SELECTORS[video_compressor]
+        inspect.signature(self.select).bind_partial(**selector_params)  # a misspelt config key fails here, not mid-run
+        self.selector_params = selector_params
+        self.stats = {}  # of the last call (one call per prefill = per sample)
 
-    with torch.no_grad():
-        scores = aligner.token_scores(aud, frames)  # [T, tokens_per_frame]
+    def __call__(self, batch: TokenBatch):
+        state = SampleState()
+        embeds, mask = self._compress(batch, state)
+        self.stats = state.stats
+        return embeds, mask
 
-    keep_idx = scores.topk(num_keep, dim=1).indices
-    offsets = torch.arange(num_frames, device=mask.device).unsqueeze(1) * num_tokens_per_frame
-    mask[(keep_idx + offsets).reshape(-1)] = True
-    return mask
+    def _compress(self, batch: TokenBatch, state: SampleState):
+        merging_ratio_audio, merging_ratio_v, contextual_ratio, g = self.rho_audio, self.rho_video, self.contextual_ratio, self.g
+        flat_embeds = batch.embeds
+        device = flat_embeds.device
+        D = flat_embeds.shape[-1]
+        video_indices = batch.video_idx
+        audio_indices = batch.audio_idx
+        video_feature = flat_embeds[video_indices]
+        audio_feature = flat_embeds[audio_indices]
+        video_token_per_frame = batch.tokens_per_frame
+        num_video_tokens = video_feature.shape[0]
+        attn_logits = batch.audio_scores
 
-
-def omnizip_istm(video_feature: torch.Tensor, num_tokens_per_frame: int, merging_ratio: float):
-    num_frames = video_feature.shape[0] // num_tokens_per_frame
-    mask = torch.zeros(video_feature.shape[0], dtype=torch.bool, device=video_feature.device)
-
-    def dpcknn(tokens, keep_rate=0.5, k=5):
-        N = tokens.shape[0]
-        num_keep = int(N * keep_rate)
-        if num_keep >= N:
-            return torch.arange(N, device=tokens.device)
-        k = min(k, N - 1)
-        with torch.no_grad():
-            normed = torch.nn.functional.normalize(tokens, dim=1)
-            dist = 1 - torch.mm(normed, normed.T)
-            dist.fill_diagonal_(float('inf'))
-
-            # ρ: local density via KNN
-            knn_dist, _ = torch.topk(dist, k, dim=1, largest=False)
-            rho = torch.exp(-knn_dist.mean(dim=1))
-
-            # δ: distance to nearest higher-density point
-            higher_mask = rho.unsqueeze(0) > rho.unsqueeze(1)  # [i,j]: rho[j] > rho[i]
-            delta_dist = dist.clone()
-            delta_dist[~higher_mask] = float('inf')
-            delta = delta_dist.min(dim=1).values
-
-            # Highest density point: δ = max distance to any other point
-            is_peak = delta.isinf()
-            if is_peak.any():
-                finite_dist = dist.clone()
-                finite_dist.fill_diagonal_(0)
-                delta[is_peak] = finite_dist[is_peak].max(dim=1).values
-
-            score = delta * rho
-            selected = torch.topk(score, num_keep).indices
-        return selected
-
-    keep_ratio = 1.0 - merging_ratio
-
-    for t in range(num_frames):
-        start_idx = t * num_tokens_per_frame
-        end_idx = (t + 1) * num_tokens_per_frame
-        tokens = video_feature[start_idx:end_idx]
-
-        if t % 2 == 0:
-            spatial_keep_rate = keep_ratio
-            num_keep = int(num_tokens_per_frame * spatial_keep_rate)
-            if num_keep < num_tokens_per_frame:
-                keep_idx = dpcknn(tokens, keep_rate=spatial_keep_rate, k=5)
-            else:
-                keep_idx = torch.arange(num_tokens_per_frame, device=tokens.device)
-            mask[start_idx + keep_idx] = True
-        else:
-            prev_tokens = video_feature[(t - 1) * num_tokens_per_frame : t * num_tokens_per_frame]
-            prev_norm = torch.nn.functional.normalize(prev_tokens, p=2, dim=1)
-            curr_norm = torch.nn.functional.normalize(tokens, p=2, dim=1)
-            
-            similarity = torch.nn.functional.cosine_similarity(curr_norm, prev_norm, dim=1)
-            num_keep = int(num_tokens_per_frame * keep_ratio)
-            
-            if num_keep < num_tokens_per_frame:
-                keep_idx = similarity.topk(num_keep, largest=False).indices
-            else:
-                keep_idx = torch.arange(num_tokens_per_frame, device=tokens.device)
-            mask[start_idx + keep_idx] = True
-
-    return mask
-
-def omnizip(
-    input_embeds: torch.Tensor,
-    attn_logits: torch.Tensor,
-    input_ids: torch.Tensor,
-    audio_token_id: int,
-    video_token_id: int,
-    video_grid_thw: Tuple[int, int, int],
-    audio_tokens_per_sec: int = 25,
-    merging_ratio_audio: float = 0.5,
-    merging_ratio_v: float = 0.5,
-    contextual_ratio: float = 0.05,
-    g: int = 3,
-    attn_layer: Optional[torch.nn.Module] = None,
-):
-    device = input_embeds.device
-    is_batched = input_embeds.dim() == 3
-    if is_batched:
-        B, L, D = input_embeds.shape
-        flat_embeds = input_embeds.reshape(-1, D)
-        flat_ids = input_ids.reshape(-1)
-    else:
-        L, D = input_embeds.shape
-        flat_embeds = input_embeds
-        flat_ids = input_ids
-
-    video_token_mask = (flat_ids == video_token_id).to(device)
-    audio_token_mask = (flat_ids == audio_token_id).to(device)
-
-    video_indices = torch.nonzero(video_token_mask, as_tuple=True)[0]
-    audio_indices = torch.nonzero(audio_token_mask, as_tuple=True)[0]
-
-    video_feature = flat_embeds[video_indices]
-    audio_feature = flat_embeds[audio_indices]
-
-    T = video_grid_thw[0, 0].item()
-    W = video_grid_thw[0, 1].item() // 2
-    H = video_grid_thw[0, 2].item() // 2
-    video_token_per_frame = H * W
-    num_video_tokens = T * video_token_per_frame
-    
-    audio_mask, merge_plan = omnizip_audio_attn(
-        audio_feature=audio_feature,
-        video_feature=video_feature,
-        attn_logits=attn_logits,
-        merging_ratio=merging_ratio_audio,
-        contextual_ratio=contextual_ratio,
-        g=g,
-    )
-
-    if g > 0 and len(merge_plan) > 0:
-        a_norm = audio_feature / (audio_feature.norm(dim=-1, keepdim=True) + 1e-6)
-        v_norm = (
-            video_feature / (video_feature.norm(dim=-1, keepdim=True) + 1e-6)
-            if video_feature.numel() > 0 else None
-        )
-        for anchor_rel_idx, merge_rel_list in merge_plan.items():
-            if not merge_rel_list:
-                continue
-            merge_rel = torch.tensor(merge_rel_list, device=device, dtype=torch.long)
-            if v_norm is not None:
-                scores = (a_norm[merge_rel] @ v_norm.T).max(dim=1).values
-            else:
-                scores = (a_norm[merge_rel] @ a_norm[anchor_rel_idx].unsqueeze(-1)).squeeze(-1)
-            w = torch.softmax(scores, dim=0)
-            anchor_vec = audio_feature[anchor_rel_idx]
-            merged_vec = (audio_feature[merge_rel] * w.unsqueeze(-1)).sum(dim=0)
-            new_anchor = (anchor_vec + merged_vec) / (1.0 + w.sum())
-            anchor_global_idx = audio_indices[anchor_rel_idx]
-            flat_embeds[anchor_global_idx] = new_anchor
-
-    # Detect time chunks from input_ids interleaving pattern
-    def detect_token_chunks(indices):
-        """Split sorted token indices into consecutive runs (time chunks)."""
-        if indices.numel() == 0:
-            return []
-        diffs = indices[1:] - indices[:-1]
-        boundaries = (diffs > 1).nonzero(as_tuple=True)[0] + 1
-        chunks = []
-        prev = 0
-        for b in boundaries.cpu().tolist():
-            chunks.append((prev, b))
-            prev = b
-        chunks.append((prev, indices.numel()))
-        return chunks
-
-    video_chunks = detect_token_chunks(video_indices)
-    audio_chunks = detect_token_chunks(audio_indices)
-
-    num_video_chunks = len(video_chunks)
-    num_audio_chunks = len(audio_chunks)
-    num_guided = min(num_video_chunks, num_audio_chunks)
-
-    # Audio retention for guided groups (where audio exists)
-    audio_group_retention = []
-    for i in range(num_guided):
-        a_start, a_end = audio_chunks[i]
-        group_mask = audio_mask[a_start:a_end]
-        ratio = group_mask.float().mean().item() if group_mask.numel() > 0 else 0.0
-        audio_group_retention.append(ratio)
-
-    min_ratio, max_ratio = 0.35, 0.75
-    base_vs_guided = [
-        max(min_ratio, min(max_ratio, max_ratio + (min_ratio - max_ratio) * ret))
-        for ret in audio_group_retention
-    ]
-
-    # Budget normalization: guided groups share the guided portion of the budget
-    guided_video_tokens = sum(video_chunks[i][1] - video_chunks[i][0] for i in range(num_guided))
-    unguided_video_tokens = sum(
-        video_chunks[i][1] - video_chunks[i][0] for i in range(num_guided, num_video_chunks)
-    )
-    target_discard_tokens = merging_ratio_v * num_video_tokens
-    unguided_discard = merging_ratio_v * unguided_video_tokens
-    guided_target_discard = target_discard_tokens - unguided_discard
-
-    adjusted_vs_guided = base_vs_guided.copy()
-    if num_guided > 2 and guided_video_tokens > 0:
-        guided_group_sizes = [video_chunks[i][1] - video_chunks[i][0] for i in range(num_guided)]
-        base_guided_discard = sum(
-            base_vs_guided[i] * guided_group_sizes[i] for i in range(num_guided)
+        audio_mask, merge_plan = omnizip_audio_attn(
+            audio_feature=audio_feature,
+            video_feature=video_feature,
+            attn_logits=attn_logits,
+            merging_ratio=merging_ratio_audio,
+            contextual_ratio=contextual_ratio,
+            g=g,
         )
 
-        if abs(base_guided_discard - guided_target_discard) > 1e-3 and base_guided_discard > 0:
-            min_idx = base_vs_guided.index(min(base_vs_guided))
-            max_idx = base_vs_guided.index(max(base_vs_guided))
-            min_val, max_val = base_vs_guided[min_idx], base_vs_guided[max_idx]
-            other_indices = [i for i in range(num_guided) if i != min_idx and i != max_idx]
-            other_discard = sum(base_vs_guided[i] * guided_group_sizes[i] for i in other_indices)
+        if g > 0 and len(merge_plan) > 0:
+            a_norm = audio_feature / (audio_feature.norm(dim=-1, keepdim=True) + 1e-6)
+            v_norm = (
+                video_feature / (video_feature.norm(dim=-1, keepdim=True) + 1e-6)
+                if video_feature.numel() > 0 else None
+            )
+            for anchor_rel_idx, merge_rel_list in merge_plan.items():
+                if not merge_rel_list:
+                    continue
+                merge_rel = torch.tensor(merge_rel_list, device=device, dtype=torch.long)
+                if v_norm is not None:
+                    scores = (a_norm[merge_rel] @ v_norm.T).max(dim=1).values
+                else:
+                    scores = (a_norm[merge_rel] @ a_norm[anchor_rel_idx].unsqueeze(-1)).squeeze(-1)
+                w = torch.softmax(scores, dim=0)
+                anchor_vec = audio_feature[anchor_rel_idx]
+                merged_vec = (audio_feature[merge_rel] * w.unsqueeze(-1)).sum(dim=0)
+                new_anchor = (anchor_vec + merged_vec) / (1.0 + w.sum())
+                anchor_global_idx = audio_indices[anchor_rel_idx]
+                flat_embeds[anchor_global_idx] = new_anchor
 
-            if other_indices and other_discard > 0:
-                fixed_discard = min_val * guided_group_sizes[min_idx] + max_val * guided_group_sizes[max_idx]
-                remain_target = guided_target_discard - fixed_discard
-                scaling = remain_target / other_discard
-                for i in other_indices:
-                    v_new = base_vs_guided[i] * scaling
-                    adjusted_vs_guided[i] = max(min_ratio, min(max_ratio, v_new))
+        # Detect time chunks from input_ids interleaving pattern
+        def detect_token_chunks(indices):
+            """Split sorted token indices into consecutive runs (time chunks)."""
+            if indices.numel() == 0:
+                return []
+            diffs = indices[1:] - indices[:-1]
+            boundaries = (diffs > 1).nonzero(as_tuple=True)[0] + 1
+            chunks = []
+            prev = 0
+            for b in boundaries.cpu().tolist():
+                chunks.append((prev, b))
+                prev = b
+            chunks.append((prev, indices.numel()))
+            return chunks
 
-                actual_discard = sum(
-                    adjusted_vs_guided[i] * guided_group_sizes[i] for i in range(num_guided)
-                )
-                diff = guided_target_discard - actual_discard
-                if abs(diff) > 1e-3:
-                    total_other_size = sum(guided_group_sizes[i] for i in other_indices)
-                    if total_other_size > 0:
-                        adj_per_token = diff / total_other_size
-                        for i in other_indices:
-                            adjusted_vs_guided[i] = max(
-                                min_ratio, min(max_ratio, adjusted_vs_guided[i] + adj_per_token)
-                            )
+        video_chunks = detect_token_chunks(video_indices)
+        audio_chunks = detect_token_chunks(audio_indices)
 
-    # Apply audio-guided AV_Aligner compression per chunk
-    aligner = get_av_aligner(D, device, flat_embeds.dtype, attn_layer=attn_layer)
-    video_group_masks = []
-    for i in range(num_video_chunks):
-        v_start, v_end = video_chunks[i]
-        group_feat = video_feature[v_start:v_end]
+        num_video_chunks = len(video_chunks)
+        num_audio_chunks = len(audio_chunks)
+        num_guided = min(num_video_chunks, num_audio_chunks)
 
-        num_frames_in_group = group_feat.shape[0] // video_token_per_frame
-        if num_frames_in_group == 0:
-            video_group_masks.append(torch.ones(group_feat.shape[0], dtype=torch.bool, device=device))
-            continue
-
-        if i < num_guided:
-            ratio = adjusted_vs_guided[i]
-            # Guide with the audio tokens kept in the aligned chunk (all of them if none were kept)
+        # Audio retention for guided groups (where audio exists)
+        audio_group_retention = []
+        for i in range(num_guided):
             a_start, a_end = audio_chunks[i]
-            group_audio = audio_feature[a_start:a_end]
-            kept_audio = group_audio[audio_mask[a_start:a_end]]
-            group_audio = kept_audio if kept_audio.shape[0] > 0 else group_audio
-        else:
-            ratio = merging_ratio_v
-            group_audio = audio_feature
+            group_mask = audio_mask[a_start:a_end]
+            ratio = group_mask.float().mean().item() if group_mask.numel() > 0 else 0.0
+            audio_group_retention.append(ratio)
 
-        if group_audio.shape[0] == 0:
-            group_mask = omnizip_istm(
-                group_feat,
-                num_tokens_per_frame=video_token_per_frame,
-                merging_ratio=ratio,
+        min_ratio, max_ratio = 0.35, 0.75
+        base_vs_guided = [
+            max(min_ratio, min(max_ratio, max_ratio + (min_ratio - max_ratio) * ret))
+            for ret in audio_group_retention
+        ]
+
+        # Budget normalization: guided groups share the guided portion of the budget
+        guided_video_tokens = sum(video_chunks[i][1] - video_chunks[i][0] for i in range(num_guided))
+        unguided_video_tokens = sum(
+            video_chunks[i][1] - video_chunks[i][0] for i in range(num_guided, num_video_chunks)
+        )
+        target_discard_tokens = merging_ratio_v * num_video_tokens
+        unguided_discard = merging_ratio_v * unguided_video_tokens
+        guided_target_discard = target_discard_tokens - unguided_discard
+
+        adjusted_vs_guided = base_vs_guided.copy()
+        if num_guided > 2 and guided_video_tokens > 0:
+            guided_group_sizes = [video_chunks[i][1] - video_chunks[i][0] for i in range(num_guided)]
+            base_guided_discard = sum(
+                base_vs_guided[i] * guided_group_sizes[i] for i in range(num_guided)
             )
-        else:
-            group_mask = omnizip_av_align(
-                group_feat,
-                group_audio,
-                num_tokens_per_frame=video_token_per_frame,
-                merging_ratio=ratio,
-                aligner=aligner,
-            )
-        video_group_masks.append(group_mask)
 
-    video_mask = torch.cat(video_group_masks, dim=0) if video_group_masks else torch.ones(0, dtype=torch.bool, device=device)
+            if abs(base_guided_discard - guided_target_discard) > 1e-3 and base_guided_discard > 0:
+                min_idx = base_vs_guided.index(min(base_vs_guided))
+                max_idx = base_vs_guided.index(max(base_vs_guided))
+                min_val, max_val = base_vs_guided[min_idx], base_vs_guided[max_idx]
+                other_indices = [i for i in range(num_guided) if i != min_idx and i != max_idx]
+                other_discard = sum(base_vs_guided[i] * guided_group_sizes[i] for i in other_indices)
 
-    if DUMP:
-        _dump(video_feature, video_mask, video_token_per_frame)
+                if other_indices and other_discard > 0:
+                    fixed_discard = min_val * guided_group_sizes[min_idx] + max_val * guided_group_sizes[max_idx]
+                    remain_target = guided_target_discard - fixed_discard
+                    scaling = remain_target / other_discard
+                    for i in other_indices:
+                        v_new = base_vs_guided[i] * scaling
+                        adjusted_vs_guided[i] = max(min_ratio, min(max_ratio, v_new))
 
-    global_mask = torch.ones(flat_embeds.size(0), dtype=torch.bool, device=device)
+                    actual_discard = sum(
+                        adjusted_vs_guided[i] * guided_group_sizes[i] for i in range(num_guided)
+                    )
+                    diff = guided_target_discard - actual_discard
+                    if abs(diff) > 1e-3:
+                        total_other_size = sum(guided_group_sizes[i] for i in other_indices)
+                        if total_other_size > 0:
+                            adj_per_token = diff / total_other_size
+                            for i in other_indices:
+                                adjusted_vs_guided[i] = max(
+                                    min_ratio, min(max_ratio, adjusted_vs_guided[i] + adj_per_token)
+                                )
 
-    assert video_mask.shape[0] == video_indices.shape[0]
-    assert audio_mask.shape[0] == audio_indices.shape[0]
+        # Pick each chunk's video tokens with the configured selector
+        aligner = get_av_aligner(D, device, flat_embeds.dtype, attn_layer=batch.llm_layers[self.aligner_layer])
+        video_group_masks = []
+        for i in range(num_video_chunks):
+            v_start, v_end = video_chunks[i]
+            group_feat = video_feature[v_start:v_end]
 
-    global_mask[video_indices] = video_mask
-    global_mask[audio_indices] = audio_mask
+            num_frames_in_group = group_feat.shape[0] // video_token_per_frame
+            if num_frames_in_group == 0:
+                video_group_masks.append(torch.ones(group_feat.shape[0], dtype=torch.bool, device=device))
+                continue
 
-    if is_batched:
-        input_embeds_out = flat_embeds.reshape(B, L, D)
-    else:
-        input_embeds_out = flat_embeds
+            if i < num_guided:
+                ratio = adjusted_vs_guided[i]
+                # Guide with the audio tokens kept in the aligned chunk (all of them if none were kept)
+                a_start, a_end = audio_chunks[i]
+                group_audio = audio_feature[a_start:a_end]
+                kept_audio = group_audio[audio_mask[a_start:a_end]]
+                group_audio = kept_audio if kept_audio.shape[0] > 0 else group_audio
+            else:
+                ratio = merging_ratio_v
+                group_audio = audio_feature
 
-    return input_embeds_out, global_mask
+            if group_audio.shape[0] == 0:
+                group_mask = omnizip_istm(
+                    group_feat,
+                    num_tokens_per_frame=video_token_per_frame,
+                    merging_ratio=ratio,
+                )
+            else:
+                group_mask = self.select(group_feat, group_audio, video_token_per_frame, ratio, aligner, state,
+                                         **self.selector_params)
+            video_group_masks.append(group_mask)
+
+        video_mask = torch.cat(video_group_masks, dim=0) if video_group_masks else torch.ones(0, dtype=torch.bool, device=device)
+
+        global_mask = torch.ones(flat_embeds.size(0), dtype=torch.bool, device=device)
+
+        assert video_mask.shape[0] == video_indices.shape[0]
+        assert audio_mask.shape[0] == audio_indices.shape[0]
+
+        global_mask[video_indices] = video_mask
+        global_mask[audio_indices] = audio_mask
+
+        return flat_embeds, global_mask

@@ -30,6 +30,7 @@ from lmms_eval import utils
 from lmms_eval.api.instance import Instance
 from lmms_eval.api.model import lmms
 from lmms_eval.api.registry import register_model
+from omni_tokenize.compression import build_compressor
 from lmms_eval.models.model_utils.audio_processing import split_audio
 from lmms_eval.models.model_utils.load_video import read_video_pyav_base64
 
@@ -73,14 +74,15 @@ class Qwen2_5_Omni(lmms):
         #assert kwargs == {}, f"Unexpected kwargs: {kwargs}"
 
         if os.environ.get("WRAPPER") == "OmniZip":
-            self.omnizip_config = {
+            self.token_compressor = build_compressor({
+                "wrapper": "omnizip",
                 "rho_audio": OMNIZIP_RHO_AUDIO,
                 "rho_video": OMNIZIP_RHO_VIDEO,
                 "g": OMNIZIP_G,
                 "contextual_ratio": OMNIZIP_CONTEXTUAL_RATIO,
-            }
+            })
         else:
-            self.omnizip_config = None
+            self.token_compressor = None
 
         self.use_custom_video_loader = use_custom_video_loader
         self.fps = fps
@@ -287,7 +289,7 @@ class Qwen2_5_Omni(lmms):
 
             text = self.processor.apply_chat_template(message, add_generation_prompt=True, tokenize=False)
             audios, images, videos = process_mm_info(message, use_audio_in_video=current_use_audio)
-            self.model.thinker.omnizip_config = self.omnizip_config
+            self.model.thinker.token_compressor = self.token_compressor
             self.model.thinker.nframes = videos[0].shape[0]
             inputs = self.processor(text=text, audio=audios, images=images, videos=videos, return_tensors="pt", padding=True, use_audio_in_video=current_use_audio)
 

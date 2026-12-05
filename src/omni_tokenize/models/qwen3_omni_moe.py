@@ -50,6 +50,8 @@ from transformers.processing_utils import Unpack
 from transformers.utils import auto_docstring, can_return_tuple
 from transformers.utils.deprecation import deprecate_kwarg
 from transformers.utils.generic import OutputRecorder, TransformersKwargs, check_model_inputs
+
+from omni_tokenize.compression import TokenBatch
 from transformers.models.qwen3_omni_moe.configuration_qwen3_omni_moe import (
     Qwen3OmniMoeAudioEncoderConfig,
     Qwen3OmniMoeCode2WavConfig,
@@ -1890,6 +1892,7 @@ class Qwen3OmniMoeThinkerForConditionalGeneration(
         self.pad_token_id = self.config.pad_token_id if self.config.pad_token_id is not None else -1
         self.spatial_merge_size = config.vision_config.spatial_merge_size
         self.rope_deltas = None
+        self.token_compressor = None  # omni_tokenize.compression.build_compressor(...); None = full model
         self.num_experts = config.text_config.num_experts
         self.num_experts_per_tok = config.text_config.num_experts_per_tok
         self.post_init()
@@ -2181,35 +2184,16 @@ class Qwen3OmniMoeThinkerForConditionalGeneration(
         global_mask = None
         vision_pruning_mask = None
         if (
-            pixel_values_videos is not None
+            self.token_compressor is not None
+            and pixel_values_videos is not None
             and input_features is not None
             and pixel_values is None
             and attn_logits is not None
         ):
-            from omni_tokenize.compression.omnizip import omnizip
-
-            omnizip_config = getattr(self, "omnizip_config", None) or {
-                "rho_audio": 0.4,
-                "rho_video": 0.7,
-                "g": 3,
-                "contextual_ratio": 0.05,
-            }
-
-            inputs_embeds, global_mask = omnizip(
-                input_embeds=inputs_embeds,
-                attn_logits=attn_logits,
-                input_ids=input_ids,
-                audio_token_id=self.config.audio_token_id,
-                video_token_id=self.config.video_token_id,
-                video_grid_thw=video_grid_thw,
-                merging_ratio_audio=omnizip_config["rho_audio"],
-                merging_ratio_v=omnizip_config["rho_video"],
-                contextual_ratio=omnizip_config["contextual_ratio"],
-                g=omnizip_config["g"],
-                attn_layer=self.model.layers[0],
-            )
-
-            inputs_embeds = inputs_embeds[:, global_mask, :]
+            batch = TokenBatch.from_qwen_omni(inputs_embeds, input_ids, self.config.audio_token_id,
+                                              self.config.video_token_id, video_grid_thw, attn_logits, self.model.layers)
+            embeds, global_mask = self.token_compressor(batch)
+            inputs_embeds = embeds.reshape(inputs_embeds.shape)[:, global_mask, :]
             if attention_mask is not None:
                 attention_mask = attention_mask[:, global_mask]
             visual_pos_masks = visual_pos_masks[:, global_mask]
