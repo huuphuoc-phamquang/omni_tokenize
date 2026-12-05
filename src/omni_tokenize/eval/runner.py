@@ -326,8 +326,7 @@ def run_worker(cfg, shard, num_shards, methods):
         else:
             from transformers import Qwen2_5OmniForConditionalGeneration
         model = Qwen2_5OmniForConditionalGeneration.from_pretrained(  # a method may set its own model_id (3B / 7B in one run)
-            mcfg.get("model_id", cfg["model_id"]), torch_dtype=dtype, attn_implementation=cfg["attn_implementation"],
-            device_map=mcfg.get("device_map", "cuda:0"),  # "auto": spread over the visible GPUs (full model on long videos)
+            mcfg.get("model_id", cfg["model_id"]), torch_dtype=dtype, device_map="cuda:0", attn_implementation=cfg["attn_implementation"],
         )
         if not cfg.get("keep_talker"):  # the original repo keeps the talker loaded
             model.disable_talker()  # text answers only; frees the talker/token2wav weights

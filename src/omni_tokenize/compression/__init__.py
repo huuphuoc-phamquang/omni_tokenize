@@ -9,7 +9,7 @@ from .omnizip import OmniZip
 COMPRESSORS = {"omnizip": OmniZip}
 
 # Method-config keys read by the evaluation runner, not by the compressor
-_RUNNER_KEYS = {"wrapper", "model_id", "device_map"}
+_RUNNER_KEYS = {"wrapper", "model_id"}
 
 
 def build_compressor(method_cfg):

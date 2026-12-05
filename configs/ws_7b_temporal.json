@@ -10,8 +10,7 @@
   "mini_test_num": null,
   "methods": {
     "full": {
-      "wrapper": "none",
-      "device_map": "auto"
+      "wrapper": "none"
     },
     "omnizip_istm_35": {
       "wrapper": "omnizip",
