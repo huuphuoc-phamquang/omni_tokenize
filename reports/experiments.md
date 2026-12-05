@@ -18,6 +18,7 @@ Tên method theo quy ước `omnizip_<giữ %>_<layer>_<biến thể>`:
 | `ws_mmr.json` | AV-Align so với ISTM và full trên WorldSense | WorldSense 500 · toàn bộ · 128 | full, AV-Align 45%, ISTM | `08-analyze-labels` |
 | `smoke.json` | Kiểm tra nhanh pipeline, gồm biến thể MMR | WorldSense · 4 · 128 | AV-Align, AV-Align + MMR | không có |
 | `ws_7b_temporal.json` | Lọc thời gian, hạn ngạch cụm, vai trò của điểm audio; baseline `full` và so mức giữ 36% với 25% | WorldSense 500 · toàn bộ · 300 | ISTM, AV-Align, `tp*`, `tpc*`, `*_rand`, `c5` | `01-vmme-summary`, `02-vmme-summary-2` |
+| `ws_7b_attn_probe.json` | Chẩn đoán cho ý tưởng hai lượt: attention từ câu hỏi tới từng cửa sổ video (lớp 10/14/18) có tập trung và có phụ thuộc câu hỏi không, hay chỉ do vị trí | WorldSense 500 · 100 · 300 | ISTM giữ đều 20% video mọi cửa sổ, có `attn_probe_layers` | `11-attention-probe` |
 | `ws_7b_gcs.json` | Gated Complement Selection: gate audio có bật không và có giúp không | WorldSense 500 · 30 · 360 · có dump | ISTM, `tpc15_k10_rand`, `gcs_g0_grid`, `gcs_g1`, `gcs_auto` | `10-gcs-summary` |
 | `experiments/omnivinci/` | OmniZip trên OmniVinci-9B (env và code riêng) | xem README trong thư mục | | log trong thư mục |
 
@@ -26,4 +27,5 @@ Tên method theo quy ước `omnizip_<giữ %>_<layer>_<biến thể>`:
 - Mọi config trên đã chạy trên server với code trước khi tái cấu trúc (commit `0a312d9`). Kết quả vẫn dùng được, vì code sau tái cấu trúc cho mask giống từng bit trên dữ liệu giả (xem `docs/design/token-compression.md`).
 - Với config 30 câu, chênh lệch accuracy giữa các method nằm trong nhiễu. Ví dụ trong `ws_7b_gcs.json`, `gcs_auto` (gate gần như luôn bằng 0) và `tpc15_k10_rand` có mask gần như trùng nhau, nhưng vẫn trả lời khác nhau ở một số câu. Kết luận về accuracy cần chạy đủ bộ câu hỏi.
 - `ws_7b_temporal.json` (300 frame) đã chạy đủ 500 câu cho `full`, ISTM, AV-Align và `tpc15_k10_rand` ở mức 36%. Ở 360 frame, `full` lỗi OOM ở 127 câu nên cấu hình được hạ về 300 frame.
-- Chưa chạy: ISTM, AV-Align và `tpc15_k10_rand` ở mức 25% (cần `video_drop_range` rộng hơn mặc định).
+- Chưa chạy: `ws_7b_attn_probe.json`.
+- `ws_7b_temporal.json` cũng đã chạy ISTM, AV-Align và `tpc15_k10_rand` ở mức 25% (`video_drop_range` [0,45; 0,85]).
