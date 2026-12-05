@@ -16,5 +16,5 @@ __pycache__/
 .DS_Store*
 kaggle_eval/*.zip
 
-# Claude debug notes, never committed
+# local debug notes, never committed
 docs/debug/
