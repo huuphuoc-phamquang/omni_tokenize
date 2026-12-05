@@ -41,7 +41,7 @@ python scripts/run_eval.py --config configs/ws_7b_gcs.json --methods gcs_auto   
 Kết quả được ghi thêm vào `<results_dir>/<run_tag>__<method>__shard<k>.jsonl`. Khi chạy lại, các câu đã xong được bỏ qua. Tổng hợp bằng notebook tương ứng trong `notebooks/`, ví dụ:
 
 ```bash
-cd notebooks && jupyter nbconvert --to notebook --execute 10-gcs-summary.ipynb --output 10-gcs-summary_out.ipynb
+cd notebooks && jupyter nbconvert --to notebook --execute --inplace 10-gcs-summary.ipynb   # kết quả lưu ngay trong notebook
 ```
 
 Benchmark của lmms-eval (ví dụ Video-MME), demo và script eval gốc:
