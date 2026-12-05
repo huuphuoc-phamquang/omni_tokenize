@@ -1,0 +1,42 @@
+{
+  "model_id": "Qwen/Qwen2.5-Omni-7B",
+  "data_json": "/mnt/hdd2/trung/projects/new_users/Phuoc/Omnizip_worldsense/worldsense_500.json",
+  "video_dir": "/mnt/hdd2/trung/projects/new_users/Nghia/data/worldsense/ws_500/videos",
+  "results_dir": "/mnt/hdd2/trung/projects/new_users/Phuoc/align_omnizip/results/ws_omni7b_attn_probe_f300",
+  "result_roots": [
+    "/mnt/hdd2/trung/projects/new_users/Phuoc/align_omnizip/results/ws_omni7b_attn_probe_f300"
+  ],
+  "run_tag": "ws_omni7B_attn_probe_f300",
+  "mini_test_num": 100,
+  "max_frames": 300,
+  "fps": 2.0,
+  "video_max_pixels": 100352,
+  "max_new_tokens": 100,
+  "dtype": "bfloat16",
+  "attn_implementation": "flash_attention_2",
+  "seed": 0,
+  "video_reader": "decord",
+  "fix_lm_head": true,
+  "fix_audio_sdpa": false,
+  "profile": true,
+  "system_prompt": "You are Qwen, a virtual human developed by the Qwen Team, Alibaba Group, capable of perceiving auditory and visual inputs, as well as generating text and speech. Please analyze the video carefully and select the most appropriate answer from the given options.",
+  "attn_probe_layers": [
+    10,
+    14,
+    18
+  ],
+  "methods": {
+    "probe_istm_20": {
+      "wrapper": "omnizip",
+      "video_compressor": "istm",
+      "rho_audio": 0.4,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.8,
+        0.8
+      ],
+      "g": 3,
+      "contextual_ratio": 0.05
+    }
+  }
+}
