@@ -16,6 +16,7 @@ import traceback
 
 from omni_tokenize.compression import build_compressor
 from omni_tokenize.compression.omnizip import _AV_ALIGNERS
+from omni_tokenize.eval.attention_probe import question_attention, runs, window_scores
 from omni_tokenize.eval.results import qid
 
 OPTION_LETTERS = ["A", "B", "C", "D", "E", "F"]
@@ -360,8 +361,30 @@ def run_worker(cfg, shard, num_shards, methods):
                     last["video_keep"] = video_mask.cpu().numpy()
                 if last.get("dump"):  # the compressor only rewrites audio rows, so these are the input video tokens
                     dump_mask(*last["dump"], batch.embeds[batch.video_idx], video_mask, batch.tokens_per_frame)
+                if probe_layers:  # positions in the compressed sequence, read by the layer hooks below
+                    kept = batch.input_ids[mask]
+                    media = ((kept == batch.audio_token_id) | (kept == batch.video_token_id)).nonzero().flatten()
+                    video = (kept == batch.video_token_id).nonzero().flatten()
+                    window = runs(video)
+                    last["probe"] = dict(query_idx=torch.arange(int(media.max()) + 1, len(kept), device=kept.device),
+                                         video_idx=video, window=window, n_windows=int(window.max()) + 1)
                 return embeds, mask
             model.thinker.token_compressor = recorded
+
+        # Question-to-video attention per 2 s window at chosen layers (diagnostic only, outputs unchanged)
+        probe_layers = cfg.get("attn_probe_layers") if compressor is not None else None
+        for layer_idx in probe_layers or []:
+            def probe(module, args, kwargs, layer_idx=layer_idx):
+                p = last.get("probe")
+                if p is None or args[0].shape[1] == 1:  # decode steps see one token
+                    return
+                with torch.no_grad():
+                    att = question_attention(module, args[0], kwargs["position_embeddings"], p["query_idx"],
+                                             oz_modeling.apply_multimodal_rotary_pos_emb, oz_modeling.repeat_kv)
+                    w, mass = window_scores(att, p["video_idx"], p["window"], p["n_windows"])
+                last.setdefault("attn_probe", {})[str(layer_idx)] = {"windows": [round(x, 7) for x in w],
+                                                                    "video_mass": round(mass, 4)}
+            model.thinker.model.layers[layer_idx].register_forward_pre_hook(probe, with_kwargs=True)
 
         out_path = result_path(cfg["results_dir"], cfg["run_tag"], method, shard)
         with open(out_path, "a", encoding="utf-8") as out:
@@ -422,6 +445,7 @@ def run_worker(cfg, shard, num_shards, methods):
                         pred=pred, correct=pred == s["answer"] if mcq else None, response=resp, kept_audio=kept_a, kept_video=kept_v,
                         retained_av_ratio=(kept_a + kept_v) / max(n_audio + n_video, 1),
                         n_audio_scores=last.get("n_audio_scores"), **last.get("stats", {}),
+                        attn_probe=last.get("attn_probe"),
                         n_new_tokens=int(out_ids.shape[1] - ids.shape[1]),
                         prep_seconds=t1 - t0, gen_seconds=t2 - t1,
                         peak_mem_gb=max(torch.cuda.max_memory_allocated() / 2**30, timer.peak_gb if timer else 0),
