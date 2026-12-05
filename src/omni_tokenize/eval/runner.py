@@ -381,9 +381,16 @@ def run_worker(cfg, shard, num_shards, methods):
                 with torch.no_grad():
                     att = question_attention(module, args[0], kwargs["position_embeddings"], p["query_idx"],
                                              oz_modeling.apply_multimodal_rotary_pos_emb, oz_modeling.repeat_kv)
-                    w, mass = window_scores(att, p["video_idx"], p["window"], p["n_windows"])
-                last.setdefault("attn_probe", {})[str(layer_idx)] = {"windows": [round(x, 7) for x in w],
-                                                                    "video_mass": round(mass, 4)}
+                    # all question tokens (mean over heads); the last prompt token, which has read the whole question
+                    # and the options, overall and per head (most heads are sink/local, a few may retrieve)
+                    w, mass = window_scores(att.mean((0, 1)), p["video_idx"], p["window"], p["n_windows"])
+                    heads, head_mass = window_scores(att[:, -1], p["video_idx"], p["window"], p["n_windows"])
+                last.setdefault("attn_probe", {})[str(layer_idx)] = {
+                    "windows": [round(x, 7) for x in w.tolist()], "video_mass": round(float(mass), 4),
+                    "windows_last": [round(x, 7) for x in heads.mean(0).tolist()],
+                    "video_mass_last": round(float(head_mass.mean()), 4),
+                    "windows_last_heads": [[round(x, 7) for x in h] for h in heads.tolist()],
+                    "video_mass_last_heads": [round(x, 4) for x in head_mass.tolist()]}
             model.thinker.model.layers[layer_idx].register_forward_pre_hook(probe, with_kwargs=True)
 
         out_path = result_path(cfg["results_dir"], cfg["run_tag"], method, shard)

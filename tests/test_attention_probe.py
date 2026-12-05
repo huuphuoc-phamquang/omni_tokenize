@@ -26,16 +26,17 @@ def test_matches_direct_causal_softmax():
     q = layer.self_attn.q_proj(x).view(L, H, HD).transpose(0, 1)
     k = repeat(layer.self_attn.k_proj(x).view(1, L, KV, HD).transpose(1, 2), H // KV)[0]
     full = (q @ k.transpose(-1, -2) / HD ** 0.5).masked_fill(torch.ones(L, L).triu(1).bool(), float("-inf")).softmax(-1)
-    assert torch.allclose(att, full.mean(0)[query], atol=1e-5)
-    assert att[0, 8:].abs().max() == 0 and torch.allclose(att.sum(-1), torch.ones(2))
+    assert torch.allclose(att, full[:, query], atol=1e-5)  # [H, nq, L]
+    assert att[:, 0, 8:].abs().max() == 0 and torch.allclose(att.sum(-1), torch.ones(H, 2))
 
 
 def test_window_scores_average_per_window():
-    att = torch.zeros(1, 10)
+    att = torch.zeros(2, 10)  # e.g. two heads
     att[0, [2, 3, 6]] = torch.tensor([0.2, 0.4, 0.3])
+    att[1, [2, 3, 6]] = torch.tensor([0.1, 0.1, 0.5])
     video = torch.tensor([2, 3, 6])
     scores, mass = window_scores(att, video, runs(video), 2)
-    assert [round(s, 6) for s in scores] == [0.3, 0.3] and abs(mass - 0.9) < 1e-6
+    assert torch.allclose(scores, torch.tensor([[0.3, 0.3], [0.1, 0.5]])) and torch.allclose(mass, torch.tensor([0.9, 0.7]))
 
 
 def test_runs_split_on_gaps():
