@@ -7,8 +7,11 @@
     "/mnt/hdd2/trung/projects/new_users/Phuoc/align_omnizip/results/ws_omni7b_temporal_f360_fa2"
   ],
   "run_tag": "ws_omni7B_temporal_f360_fa2",
-  "mini_test_num": 200,
+  "mini_test_num": null,
   "methods": {
+    "full": {
+      "wrapper": "none"
+    },
     "omnizip_istm_35": {
       "wrapper": "omnizip",
       "video_compressor": "istm",
