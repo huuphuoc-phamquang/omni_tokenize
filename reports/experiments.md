@@ -18,6 +18,7 @@ Tên method theo quy ước `omnizip_<giữ %>_<layer>_<biến thể>`:
 | `ws_mmr.json` | AV-Align so với ISTM và full trên WorldSense | WorldSense 500 · toàn bộ · 128 | full, AV-Align 45%, ISTM | `08-analyze-labels` |
 | `smoke.json` | Kiểm tra nhanh pipeline, gồm biến thể MMR | WorldSense · 4 · 128 | AV-Align, AV-Align + MMR | không có |
 | `ws_7b_temporal.json` | Lọc thời gian, hạn ngạch cụm và vai trò của điểm audio (so với điểm ngẫu nhiên trong cùng pool) | WorldSense 500 · 200 · 360 | ISTM, AV-Align, `tp*`, `tpc*`, `*_rand`, `c5` | `01-vmme-summary`, `02-vmme-summary-2` |
+| `ws_7b_f128.json` | Baseline chính thức: mức trần `full` và ba cách chọn token ở 36%, trên đủ bộ câu hỏi; 128 frame để `full` không OOM (ở 360 frame, 127/500 câu video dài của `full` bị OOM) | WorldSense 500 · toàn bộ · 128 | full, ISTM, AV-Align, `tpc15_k10_rand` | `01-vmme-summary` |
 | `ws_7b_gcs.json` | Gated Complement Selection: gate audio có bật không và có giúp không | WorldSense 500 · 30 · 360 · có dump | ISTM, `tpc15_k10_rand`, `gcs_g0_grid`, `gcs_g1`, `gcs_auto` | `10-gcs-summary` |
 | `experiments/omnivinci/` | OmniZip trên OmniVinci-9B (env và code riêng) | xem README trong thư mục | | log trong thư mục |
 
@@ -25,4 +26,5 @@ Tên method theo quy ước `omnizip_<giữ %>_<layer>_<biến thể>`:
 
 - Mọi config trên đã chạy trên server với code trước khi tái cấu trúc (commit `0a312d9`). Kết quả vẫn dùng được, vì code sau tái cấu trúc cho mask giống từng bit trên dữ liệu giả (xem `docs/design/token-compression.md`).
 - Với config 30 câu, chênh lệch accuracy giữa các method nằm trong nhiễu. Ví dụ trong `ws_7b_gcs.json`, `gcs_auto` (gate gần như luôn bằng 0) và `tpc15_k10_rand` có mask gần như trùng nhau, nhưng vẫn trả lời khác nhau ở một số câu. Kết luận về accuracy cần chạy đủ bộ câu hỏi.
-- Chưa chạy: WorldSense đủ 969 câu cho `ws_7b_temporal.json` và `ws_7b_gcs.json`.
+- `ws_7b_temporal.json` đã chạy đủ 500 câu cho `full`, ISTM, AV-Align và `tpc15_k10_rand` ở 360 frame; `full` lỗi OOM ở 127 câu.
+- Đang chạy: `ws_7b_f128.json`.
