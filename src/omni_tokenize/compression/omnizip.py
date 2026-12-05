@@ -97,14 +97,17 @@ class OmniZip:
     each 2 s window a video drop ratio from how much of its audio survived, then pick video tokens per window
     with a pluggable selector ("video_compressor" in the method config; see video_selectors.SELECTORS).
 
-    rho_audio / rho_video: share of audio / video tokens to drop. aligner_layer: decoder layer whose frozen
+    rho_audio / rho_video: share of audio / video tokens to drop. video_drop_range: (min, max) drop ratio of one
+    window's video; the paper's (0.35, 0.75) caps the drop at 75%, so deeper budgets need a higher max.
+    aligner_layer: decoder layer whose frozen
     q/k the AV_Aligner borrows. **selector_params: extra config keys of the chosen selector.
     """
 
-    def __init__(self, rho_audio=0.3, rho_video=0.6, g=3, contextual_ratio=0.05, aligner_layer=0,
+    def __init__(self, rho_audio=0.3, rho_video=0.6, g=3, contextual_ratio=0.05, aligner_layer=0, video_drop_range=(0.35, 0.75),
                  video_compressor="av_aligner", **selector_params):
         self.rho_audio, self.rho_video, self.g, self.contextual_ratio = rho_audio, rho_video, g, contextual_ratio
         self.aligner_layer = aligner_layer
+        self.video_drop_range = tuple(video_drop_range)
         if video_compressor not in SELECTORS:
             raise ValueError(f"unknown video_compressor {video_compressor!r}; known: {sorted(SELECTORS)}")
         self.select = SELECTORS[video_compressor]
@@ -191,7 +194,7 @@ class OmniZip:
             ratio = group_mask.float().mean().item() if group_mask.numel() > 0 else 0.0
             audio_group_retention.append(ratio)
 
-        min_ratio, max_ratio = 0.35, 0.75
+        min_ratio, max_ratio = self.video_drop_range
         base_vs_guided = [
             max(min_ratio, min(max_ratio, max_ratio + (min_ratio - max_ratio) * ret))
             for ret in audio_group_retention

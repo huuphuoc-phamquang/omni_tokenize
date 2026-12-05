@@ -59,3 +59,12 @@ def test_stats_are_per_call(llm_layers):
     first = comp.stats["gcs_g"]
     comp(make_batch(llm_layers, n_windows=3, seed=1))
     assert len(first) == 6 and len(comp.stats["gcs_g"]) == 3
+
+
+def test_video_drop_range_allows_deeper_budgets(llm_layers):
+    batch = make_batch(llm_layers, n_windows=8)
+    cfg = {**OMNIZIP, "rho_video": 0.9, "video_compressor": "istm"}
+    _, capped = build_compressor(cfg)(batch)
+    _, deep = build_compressor({**cfg, "video_drop_range": [0.55, 0.95]})(batch)
+    assert capped[batch.video_idx].float().mean() >= 0.25 - 1e-6  # default range: at most 75% dropped per window
+    assert abs(deep[batch.video_idx].float().mean().item() - 0.1) < 0.03

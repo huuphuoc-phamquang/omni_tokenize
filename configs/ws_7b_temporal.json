@@ -114,9 +114,50 @@
       "g": 3,
       "contextual_ratio": 0.05,
       "aligner_layer": 0
+    },
+    "omnizip_istm_25": {
+      "wrapper": "omnizip",
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "rho_audio": 0.6,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.45,
+        0.85
+      ],
+      "video_compressor": "istm"
+    },
+    "omnizip_25_0_tpc15_k10_rand": {
+      "wrapper": "omnizip",
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "rho_audio": 0.6,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.45,
+        0.85
+      ],
+      "video_compressor": "av_temporal_cluster",
+      "scores": "random",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "aligner_layer": 0
+    },
+    "omnizip_25_0": {
+      "wrapper": "omnizip",
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "rho_audio": 0.6,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.45,
+        0.85
+      ],
+      "video_compressor": "av_aligner",
+      "aligner_layer": 0
     }
   },
-  "max_frames": 360,
+  "max_frames": 300,
   "fps": 2.0,
   "video_max_pixels": 100352,
   "max_new_tokens": 100,
