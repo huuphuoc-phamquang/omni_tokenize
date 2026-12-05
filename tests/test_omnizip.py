@@ -23,7 +23,7 @@ def test_config_errors_fail_at_build_time():
 
 
 def test_runner_only_keys_are_ignored():
-    assert build_compressor({**OMNIZIP, "model_id": "Qwen/Qwen2.5-Omni-3B"}) is not None
+    assert build_compressor({**OMNIZIP, "model_id": "Qwen/Qwen2.5-Omni-3B", "device_map": "auto"}) is not None
 
 
 @pytest.mark.parametrize("selector", sorted(SELECTORS))
