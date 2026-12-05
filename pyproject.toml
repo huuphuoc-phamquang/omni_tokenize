@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omni-tokenize"
+version = "0.1.0"
+description = "Training-free token compression for omni-modal LLMs (Qwen2.5-Omni, Qwen3-Omni)"
+requires-python = ">=3.10"
+# torch is not listed: install the build that matches the server's CUDA first
+dependencies = [
+    "transformers==4.52.3",  # the vendored modeling files in src/omni_tokenize/models target this version
+    "accelerate",
+    "qwen-omni-utils==0.0.8",
+    "einops",
+    "av",
+    "decord",
+    "numpy",
+    "soundfile",
+]
+
+[project.optional-dependencies]
+lmms = ["lmms-eval", "moviepy", "librosa", "audioread", "loguru"]
+notebooks = ["pandas", "matplotlib", "scipy", "jupyter"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

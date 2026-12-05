@@ -1,6 +1,5 @@
 {
   "model_id": "Qwen/Qwen2.5-Omni-7B",
-  "code_root": "/mnt/hdd2/trung/projects/new_users/Phuoc/align_omnizip",
   "data_json": "/mnt/hdd2/trung/projects/new_users/Phuoc/data/videoMME/videomme_20per_type.json",
   "video_dir": "/mnt/hdd2/trung/projects/new_users/Phuoc/data/videoMME/videos",
   "results_dir": "/mnt/hdd2/trung/projects/new_users/Phuoc/align_omnizip/results/vmme60_omni7b_layers_f180",

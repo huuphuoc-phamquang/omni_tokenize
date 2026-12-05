@@ -1,6 +1,5 @@
 {
   "model_id": "Qwen/Qwen2.5-Omni-7B",
-  "code_root": "/mnt/hdd2/trung/projects/new_users/Phuoc/align_omnizip",
   "data_json": "/mnt/hdd2/trung/projects/new_users/Phuoc/Omnizip_worldsense/worldsense_500.json",
   "video_dir": "/mnt/hdd2/trung/projects/new_users/Nghia/data/worldsense/ws_500/videos",
   "results_dir": "/mnt/hdd2/trung/projects/new_users/Phuoc/align_omnizip/results/ws_500_omni3b",
