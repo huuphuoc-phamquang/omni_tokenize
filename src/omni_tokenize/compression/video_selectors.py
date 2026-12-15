@@ -144,12 +144,28 @@ def av_align_mmr_select(video_feature, audio_feature, num_tokens_per_frame, merg
     return mask
 
 
-def frame_scores(aligner, aud, frames, random_scores):
-    """AV_Aligner token scores [T, P], or uniform noise (seeded by the run's torch seed) for the ablation that
-    checks whether the audio guidance matters at all."""
-    if random_scores:
+def dpc_scores(frames, k=5):
+    """DPC-KNN score rho * delta [T, P] (ISTM's even-frame rule, batched over frames): high = a density peak, a token
+    that stands for its neighbourhood and is far from any denser token, so a cluster's top tokens are spread out."""
+    x = torch.nn.functional.normalize(frames.float(), dim=-1)
+    dist = 1 - x @ x.transpose(1, 2)                                        # [T, P, P]
+    dist.diagonal(dim1=1, dim2=2).fill_(float("inf"))
+    rho = torch.exp(-dist.topk(min(k, dist.shape[1] - 1), dim=2, largest=False).values.mean(2))
+    delta = dist.masked_fill(rho[:, None, :] <= rho[:, :, None], float("inf")).amin(2)  # to the nearest denser token
+    top = dist.masked_fill(dist.isinf(), 0).amax(2)                         # densest token: its farthest distance
+    return rho * torch.where(delta.isinf(), top, delta)
+
+
+def frame_scores(aligner, aud, frames, mode):
+    """Token scores [T, P]: AV_Aligner (None), uniform noise seeded by the run's torch seed ("random", the ablation
+    that checks whether the audio guidance matters at all) or DPC-KNN density peaks ("dpc", video only)."""
+    if mode == "random":
         return torch.rand(frames.shape[:2], device=frames.device)
-    return aligner.token_scores(aud, frames).float()
+    if mode == "dpc":
+        return dpc_scores(frames)
+    if mode is None:
+        return aligner.token_scores(aud, frames).float()
+    raise ValueError(f"unknown scores {mode!r}: use None, 'random' or 'dpc'")
 
 
 def av_temporal_select(video_feature, audio_feature, num_tokens_per_frame, merging_ratio, aligner, state,
@@ -166,7 +182,7 @@ def av_temporal_select(video_feature, audio_feature, num_tokens_per_frame, mergi
     frames = video_feature[: T * P].reshape(T, P, -1)
     aud = audio_feature.to(frames.dtype).unsqueeze(0).expand(T, -1, -1)
     with torch.no_grad():
-        scores = frame_scores(aligner, aud, frames, scores == "random")  # [T, P]
+        scores = frame_scores(aligner, aud, frames, scores)  # [T, P]
         m = min(P, max(k, round(pool_factor * k)))
         if T > 1 and m < P:
             x = torch.nn.functional.normalize(frames.float(), dim=-1)
@@ -211,7 +227,7 @@ def av_temporal_cluster_select(video_feature, audio_feature, num_tokens_per_fram
     frames = video_feature[: T * P].reshape(T, P, -1)
     aud = audio_feature.to(frames.dtype).unsqueeze(0).expand(T, -1, -1)
     with torch.no_grad():
-        scores = frame_scores(aligner, aud, frames, scores == "random")  # [T, P]
+        scores = frame_scores(aligner, aud, frames, scores)  # [T, P]
         m = min(P, max(k, round(pool_factor * k)))
         if T > 1 and m < P:
             x = torch.nn.functional.normalize(frames.float(), dim=-1)

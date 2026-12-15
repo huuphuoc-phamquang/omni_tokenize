@@ -3,7 +3,7 @@ import torch
 
 from conftest import make_batch
 from omni_tokenize.compression import build_compressor
-from omni_tokenize.compression.video_selectors import SELECTORS
+from omni_tokenize.compression.video_selectors import SELECTORS, dpc_scores
 
 OMNIZIP = {"wrapper": "omnizip", "rho_audio": 0.4, "rho_video": 0.7, "g": 3, "contextual_ratio": 0.05}
 
@@ -59,6 +59,21 @@ def test_stats_are_per_call(llm_layers):
     first = comp.stats["gcs_g"]
     comp(make_batch(llm_layers, n_windows=3, seed=1))
     assert len(first) == 6 and len(comp.stats["gcs_g"]) == 3
+
+
+def test_dpc_scores_put_one_peak_per_blob_on_top():
+    torch.manual_seed(0)
+    c = torch.nn.functional.normalize(torch.randn(2, 16), dim=-1)
+    x = torch.cat([c[0] + 0.05 * torch.randn(10, 16), c[1] + 0.05 * torch.randn(10, 16)])[None]
+    assert {int(i) // 10 for i in dpc_scores(x).topk(2, dim=1).indices[0]} == {0, 1}
+
+
+@pytest.mark.parametrize("scores", ["random", "dpc"])
+def test_tpc_scores_keep_the_budget(llm_layers, scores):
+    batch = make_batch(llm_layers, n_windows=8)
+    cfg = {**OMNIZIP, "video_compressor": "av_temporal_cluster", "scores": scores, "quota_clusters": 10}
+    _, mask = build_compressor(cfg)(batch)
+    assert abs(mask[batch.video_idx].float().mean().item() - 0.3) < 0.03
 
 
 def test_video_drop_range_allows_deeper_budgets(llm_layers):
