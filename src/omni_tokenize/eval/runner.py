@@ -412,7 +412,7 @@ def run_worker(cfg, shard, num_shards, methods):
                     {"role": "system", "content": [{"type": "text", "text": cfg["system_prompt"]}]},
                     {"role": "user", "content": [
                         {"type": "video", "video": video_path, "fps": cfg["fps"],
-                         "max_frames": cfg["max_frames"], "max_pixels": cfg["video_max_pixels"]},
+                         "max_frames": cfg["max_frames"], "max_pixels": mcfg.get("video_max_pixels", cfg["video_max_pixels"])},
                         {"type": "text", "text": prompt},
                     ]},
                 ]

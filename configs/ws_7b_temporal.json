@@ -155,6 +155,66 @@
       ],
       "video_compressor": "av_aligner",
       "aligner_layer": 0
+    },
+    "omnizip_istm_px2": {
+      "wrapper": "omnizip",
+      "rho_audio": 0.4,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "video_max_pixels": 200704,
+      "rho_video": 0.47,
+      "video_drop_range": [
+        0.35,
+        0.75
+      ],
+      "video_compressor": "istm"
+    },
+    "omnizip_px2_0_tpc15_k10_rand": {
+      "wrapper": "omnizip",
+      "rho_audio": 0.4,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "video_max_pixels": 200704,
+      "rho_video": 0.47,
+      "video_drop_range": [
+        0.35,
+        0.75
+      ],
+      "video_compressor": "av_temporal_cluster",
+      "scores": "random",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "aligner_layer": 0
+    },
+    "omnizip_istm_px4": {
+      "wrapper": "omnizip",
+      "rho_audio": 0.4,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "video_max_pixels": 401408,
+      "rho_video": 0.73,
+      "video_drop_range": [
+        0.55,
+        0.9
+      ],
+      "video_compressor": "istm"
+    },
+    "omnizip_px4_0_tpc15_k10_rand": {
+      "wrapper": "omnizip",
+      "rho_audio": 0.4,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "video_max_pixels": 401408,
+      "rho_video": 0.73,
+      "video_drop_range": [
+        0.55,
+        0.9
+      ],
+      "video_compressor": "av_temporal_cluster",
+      "scores": "random",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "aligner_layer": 0
     }
   },
   "max_frames": 300,
