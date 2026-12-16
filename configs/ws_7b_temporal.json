@@ -104,6 +104,18 @@
       "contextual_ratio": 0.05,
       "aligner_layer": 0
     },
+    "omnizip_35_0_tpc15_k10_dpc": {
+      "wrapper": "omnizip",
+      "video_compressor": "av_temporal_cluster",
+      "scores": "dpc",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "rho_audio": 0.4,
+      "rho_video": 0.7,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "aligner_layer": 0
+    },
     "omnizip_35_0_c5": {
       "wrapper": "omnizip",
       "video_compressor": "av_temporal_cluster",
