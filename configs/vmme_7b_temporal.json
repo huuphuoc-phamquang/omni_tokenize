@@ -1,0 +1,126 @@
+{
+  "model_id": "Qwen/Qwen2.5-Omni-7B",
+  "data_json": "/mnt/hdd2/trung/projects/new_users/Phuoc/data/videoMME/videomme_20per_type.json",
+  "video_dir": "/mnt/hdd2/trung/projects/new_users/Phuoc/data/videoMME/videos",
+  "results_dir": "/mnt/hdd2/trung/projects/new_users/Phuoc/align_omnizip/results/vmme_omni7b_temporal_f300",
+  "result_roots": [
+    "/mnt/hdd2/trung/projects/new_users/Phuoc/align_omnizip/results/vmme_omni7b_temporal_f300"
+  ],
+  "run_tag": "vmme_omni7B_temporal_f300",
+  "mini_test_num": null,
+  "methods": {
+    "full": {
+      "wrapper": "none"
+    },
+    "omnizip_istm_35": {
+      "wrapper": "omnizip",
+      "video_compressor": "istm",
+      "rho_audio": 0.4,
+      "rho_video": 0.7,
+      "g": 3,
+      "contextual_ratio": 0.05
+    },
+    "omnizip_35_0": {
+      "wrapper": "omnizip",
+      "video_compressor": "av_aligner",
+      "rho_audio": 0.4,
+      "rho_video": 0.7,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "aligner_layer": 0
+    },
+    "omnizip_35_0_tpc15_k10_rand": {
+      "wrapper": "omnizip",
+      "video_compressor": "av_temporal_cluster",
+      "scores": "random",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "rho_audio": 0.4,
+      "rho_video": 0.7,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "aligner_layer": 0
+    },
+    "omnizip_35_0_tpc15_k10_dpc": {
+      "wrapper": "omnizip",
+      "video_compressor": "av_temporal_cluster",
+      "scores": "dpc",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "rho_audio": 0.4,
+      "rho_video": 0.7,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "aligner_layer": 0
+    },
+    "omnizip_istm_25": {
+      "wrapper": "omnizip",
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "rho_audio": 0.6,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.45,
+        0.85
+      ],
+      "video_compressor": "istm"
+    },
+    "omnizip_25_0": {
+      "wrapper": "omnizip",
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "rho_audio": 0.6,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.45,
+        0.85
+      ],
+      "video_compressor": "av_aligner",
+      "aligner_layer": 0
+    },
+    "omnizip_25_0_tpc15_k10_rand": {
+      "wrapper": "omnizip",
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "rho_audio": 0.6,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.45,
+        0.85
+      ],
+      "video_compressor": "av_temporal_cluster",
+      "scores": "random",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "aligner_layer": 0
+    },
+    "omnizip_25_0_tpc15_k10_dpc": {
+      "wrapper": "omnizip",
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "rho_audio": 0.6,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.45,
+        0.85
+      ],
+      "video_compressor": "av_temporal_cluster",
+      "scores": "dpc",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "aligner_layer": 0
+    }
+  },
+  "max_frames": 300,
+  "fps": 2.0,
+  "video_max_pixels": 100352,
+  "max_new_tokens": 100,
+  "dtype": "bfloat16",
+  "attn_implementation": "flash_attention_2",
+  "seed": 0,
+  "video_reader": "decord",
+  "fix_lm_head": true,
+  "fix_audio_sdpa": false,
+  "profile": true,
+  "system_prompt": "You are Qwen, a virtual human developed by the Qwen Team, Alibaba Group, capable of perceiving auditory and visual inputs, as well as generating text and speech. Please analyze the video carefully and select the most appropriate answer from the given options."
+}
