@@ -412,7 +412,11 @@ def run_worker(cfg, shard, num_shards, methods):
                     {"role": "system", "content": [{"type": "text", "text": cfg["system_prompt"]}]},
                     {"role": "user", "content": [
                         {"type": "video", "video": video_path, "fps": cfg["fps"],
-                         "max_frames": cfg["max_frames"], "max_pixels": mcfg.get("video_max_pixels", cfg["video_max_pixels"])},
+                         "max_frames": mcfg.get("max_frames", cfg["max_frames"]),
+                         "max_pixels": mcfg.get("video_max_pixels", cfg["video_max_pixels"]),
+                         # total_pixels caps the whole video (~/784 tokens): past it qwen_omni_utils shrinks every
+                         # frame, down to min_pixels, whose default equals our max_pixels and would block that
+                         **{k: mcfg[k] for k in ("total_pixels", "min_pixels") if k in mcfg}},
                         {"type": "text", "text": prompt},
                     ]},
                 ]

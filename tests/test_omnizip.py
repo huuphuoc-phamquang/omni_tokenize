@@ -23,7 +23,8 @@ def test_config_errors_fail_at_build_time():
 
 
 def test_runner_only_keys_are_ignored():
-    assert build_compressor({**OMNIZIP, "model_id": "Qwen/Qwen2.5-Omni-3B", "video_max_pixels": 200704}) is not None
+    assert build_compressor({**OMNIZIP, "model_id": "Qwen/Qwen2.5-Omni-3B", "video_max_pixels": 200704,
+                             "max_frames": 480, "total_pixels": 15052800, "min_pixels": 25088}) is not None
 
 
 @pytest.mark.parametrize("selector", sorted(SELECTORS))
