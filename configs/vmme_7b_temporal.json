@@ -109,6 +109,49 @@
       "pool_factor": 1.5,
       "quota_clusters": 10,
       "aligner_layer": 0
+    },
+    "full_f480": {
+      "wrapper": "none",
+      "max_frames": 480,
+      "total_pixels": 16934400,
+      "min_pixels": 25088,
+      "video_max_pixels": 112896
+    },
+    "omnizip_35_0_tpc15_k10_dpc_f480": {
+      "wrapper": "omnizip",
+      "video_compressor": "av_temporal_cluster",
+      "scores": "dpc",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "rho_audio": 0.4,
+      "rho_video": 0.7,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "aligner_layer": 0,
+      "max_frames": 480,
+      "total_pixels": 16934400,
+      "min_pixels": 25088,
+      "video_max_pixels": 112896
+    },
+    "omnizip_25_0_tpc15_k10_dpc_f480": {
+      "wrapper": "omnizip",
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "rho_audio": 0.6,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.45,
+        0.85
+      ],
+      "video_compressor": "av_temporal_cluster",
+      "scores": "dpc",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "aligner_layer": 0,
+      "max_frames": 480,
+      "total_pixels": 16934400,
+      "min_pixels": 25088,
+      "video_max_pixels": 112896
     }
   },
   "max_frames": 300,
