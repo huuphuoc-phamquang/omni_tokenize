@@ -437,6 +437,9 @@ def run_worker(cfg, shard, num_shards, methods):
                     # recorded before generate() so a failed sample still says what it was
                     rec.update(has_audio=use_audio, n_frames=int(videos[0].shape[0]), n_input_tokens=int(ids.shape[1]),
                                n_audio_tokens=n_audio, n_video_tokens=n_video)
+                    # a missing min_pixels or a stale config/process silently keeps full-size frames
+                    if "total_pixels" in mcfg and n_video > mcfg["total_pixels"] / 784 * 1.05:
+                        raise RuntimeError(f"{n_video} video tokens exceed total_pixels {mcfg['total_pixels']} (~{mcfg['total_pixels'] // 784})")
                     torch.cuda.synchronize(); torch.cuda.reset_peak_memory_stats()
                     t1 = time.time()
                     g0 = time.perf_counter()  # same clock as StageTimer.ttft_at
