@@ -426,8 +426,11 @@ def run_worker(cfg, shard, num_shards, methods):
                     text = processor.apply_chat_template(conversation, add_generation_prompt=True, tokenize=False)
                     audios, images, videos = process_mm_info(conversation, use_audio_in_video=use_audio)
                     t_read = time.time()
+                    # the Omni processor's video defaults (min_pixels 128*28*28) would upscale frames shrunk by total_pixels
+                    px = {"min_pixels": mcfg["min_pixels"], "max_pixels": mcfg.get("video_max_pixels", cfg["video_max_pixels"])} \
+                        if "min_pixels" in mcfg else {}
                     inputs = processor(text=text, audio=audios, images=images, videos=videos, return_tensors="pt",
-                                       padding=True, use_audio_in_video=use_audio)
+                                       padding=True, use_audio_in_video=use_audio, **px)
                     t_proc = time.time()
                     inputs = inputs.to(model.device).to(model.dtype)
                     torch.cuda.synchronize()

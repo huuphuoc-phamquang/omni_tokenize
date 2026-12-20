@@ -1,4 +1,5 @@
-"""Video tokens of one video under one method's frame settings: after qwen_omni_utils' resize and after the processor.
+"""Video tokens of one video under one method's frame settings: after qwen_omni_utils' resize, and after the
+processor called as the runner calls it (with and without the method's min/max pixels).
 Usage: python scripts/check_video_tokens.py <config> <method> <video file name>"""
 import json, os, sys
 
@@ -15,12 +16,13 @@ ele = {"type": "video", "video": os.path.join(cfg["video_dir"], video), "fps": c
        "max_pixels": mcfg.get("video_max_pixels", cfg["video_max_pixels"]),
        **{k: mcfg[k] for k in ("total_pixels", "min_pixels") if k in mcfg}}
 print("ele:", {k: v for k, v in ele.items() if k != "video"})
-_, _, videos = process_mm_info([{"role": "user", "content": [ele]}], use_audio_in_video=False)
+conv = [{"role": "user", "content": [ele, {"type": "text", "text": "?"}]}]
+_, _, videos = process_mm_info(conv, use_audio_in_video=False)
 t, _, h, w = videos[0].shape
 print(f"after qwen_omni_utils: {t} frames {h}x{w} -> {t // 2 * (h // 28) * (w // 28)} tokens")
 proc = Qwen2_5OmniProcessor.from_pretrained(cfg["model_id"])
-vp = getattr(proc, "video_processor", None) or proc.image_processor
-print("processor:", type(vp).__name__, {k: getattr(vp, k, None) for k in ("min_pixels", "max_pixels", "size")})
-g = proc.video_processor(videos=videos, return_tensors="pt")["video_grid_thw"][0] if hasattr(proc, "video_processor") \
-    else proc.image_processor(images=None, videos=videos, return_tensors="pt")["video_grid_thw"][0]
-print(f"after processor: grid {g.tolist()} -> {int(g.prod()) // 4} tokens")
+text = proc.apply_chat_template(conv, add_generation_prompt=True, tokenize=False)
+px = {"min_pixels": mcfg["min_pixels"], "max_pixels": ele["max_pixels"]} if "min_pixels" in mcfg else {}
+for name, kw in (("processor defaults", {}), ("runner kwargs", px)):
+    g = proc(text=text, videos=videos, return_tensors="pt", padding=True, **kw)["video_grid_thw"][0]
+    print(f"after processor ({name} {kw}): grid {g.tolist()} -> {int(g.prod()) // 4} tokens")
