@@ -128,7 +128,7 @@ Cài đặt: commit `1f97fd9`, có hai test trong [test_omnizip.py](../../tests/
 
 | | Giá trị |
 |---|---|
-| Dữ liệu | Video-MME, `videomme_20per_type.json`: 360 câu, 120 câu mỗi mức `duration` (short dưới 2 phút, medium 4–15 phút, long 30–60 phút) |
+| Dữ liệu | Video-MME, `videomme_360.json` (bản 360 câu của `videomme_20per_type.json`, dựng lại sau khi file đó bị thay bằng bản 180 câu ngày 14/11): 360 câu, 120 câu mỗi mức `duration` (short dưới 2 phút, medium 4–15 phút, long 30–60 phút) |
 | Lấy frame | 2 fps, tối đa 300 frame, `video_max_pixels` 100352; trên server mỗi cặp frame thành 144 token (252×448 với video 16:9) |
 | Ngân sách | 36% (`rho_audio` 0,4, `rho_video` 0,7) và 25% (`rho_audio` 0,6, `rho_video` 0,8, `video_drop_range` [0,45; 0,85]); tỷ lệ giữ thực tế 38,2% và 25,6% |
 | Method | `full`, ISTM, AV-Align, tpc-rand, tpc-dpc, mỗi method có nén ở hai mức; cùng `pool_factor` 1,5 và 10 cụm |
