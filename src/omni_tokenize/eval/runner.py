@@ -426,9 +426,13 @@ def run_worker(cfg, shard, num_shards, methods):
                     text = processor.apply_chat_template(conversation, add_generation_prompt=True, tokenize=False)
                     audios, images, videos = process_mm_info(conversation, use_audio_in_video=use_audio)
                     t_read = time.time()
-                    # the Omni processor's video defaults (min_pixels 128*28*28) would upscale frames shrunk by total_pixels
+                    # The Omni processor upscales every frame to >= 128*28*28 px (its default min_pixels): that is how
+                    # 300-frame runs reach 144 tokens per frame pair. Keep it while the upscaled video still fits
+                    # total_pixels, so those videos get the same input; turn it off past that, or the budget is undone.
+                    h, w = vision_process.smart_resize(*videos[0].shape[-2:], min_pixels=128 * 28 * 28, max_pixels=768 * 28 * 28)
+                    over = "total_pixels" in mcfg and len(videos[0]) // 2 * (h // 28) * (w // 28) > mcfg["total_pixels"] / 784
                     px = {"min_pixels": mcfg["min_pixels"], "max_pixels": mcfg.get("video_max_pixels", cfg["video_max_pixels"])} \
-                        if "min_pixels" in mcfg else {}
+                        if over and "min_pixels" in mcfg else {}
                     inputs = processor(text=text, audio=audios, images=images, videos=videos, return_tensors="pt",
                                        padding=True, use_audio_in_video=use_audio, **px)
                     t_proc = time.time()
