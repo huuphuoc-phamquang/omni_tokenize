@@ -1,6 +1,6 @@
 {
   "model_id": "Qwen/Qwen2.5-Omni-7B",
-  "data_json": "/mnt/hdd2/trung/projects/new_users/Phuoc/data/videoMME/videomme_20per_type.json",
+  "data_json": "/mnt/hdd2/trung/projects/new_users/Phuoc/data/videoMME/videomme_40per_type.json",
   "video_dir": "/mnt/hdd2/trung/projects/new_users/Phuoc/data/videoMME/videos",
   "results_dir": "/mnt/hdd2/trung/projects/new_users/Phuoc/align_omnizip/results/vmme_omni7b_temporal_f300",
   "result_roots": [
@@ -202,6 +202,70 @@
       ],
       "video_compressor": "av_temporal_cluster",
       "scores": "dpc",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "aligner_layer": 0,
+      "max_frames": 480,
+      "total_pixels": 16934400,
+      "min_pixels": 25088,
+      "video_max_pixels": 112896
+    },
+    "omnizip_istm_35_f480": {
+      "wrapper": "omnizip",
+      "video_compressor": "istm",
+      "rho_audio": 0.4,
+      "rho_video": 0.7,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "max_frames": 480,
+      "total_pixels": 16934400,
+      "min_pixels": 25088,
+      "video_max_pixels": 112896
+    },
+    "omnizip_istm_25_f480": {
+      "wrapper": "omnizip",
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "rho_audio": 0.6,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.45,
+        0.85
+      ],
+      "video_compressor": "istm",
+      "max_frames": 480,
+      "total_pixels": 16934400,
+      "min_pixels": 25088,
+      "video_max_pixels": 112896
+    },
+    "omnizip_35_0_tpc15_k10_rand_f480": {
+      "wrapper": "omnizip",
+      "video_compressor": "av_temporal_cluster",
+      "scores": "random",
+      "pool_factor": 1.5,
+      "quota_clusters": 10,
+      "rho_audio": 0.4,
+      "rho_video": 0.7,
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "aligner_layer": 0,
+      "max_frames": 480,
+      "total_pixels": 16934400,
+      "min_pixels": 25088,
+      "video_max_pixels": 112896
+    },
+    "omnizip_25_0_tpc15_k10_rand_f480": {
+      "wrapper": "omnizip",
+      "g": 3,
+      "contextual_ratio": 0.05,
+      "rho_audio": 0.6,
+      "rho_video": 0.8,
+      "video_drop_range": [
+        0.45,
+        0.85
+      ],
+      "video_compressor": "av_temporal_cluster",
+      "scores": "random",
       "pool_factor": 1.5,
       "quota_clusters": 10,
       "aligner_layer": 0,
